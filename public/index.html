@@ -374,6 +374,7 @@
         <button class="tool-btn" id="micBtn" title="كتم/تشغيل المايك" onclick="toggleMic()">🎤</button>
         <button class="tool-btn" title="مكالمة صوتية جماعية" onclick="startGroupCall(false)">📞</button>
         <button class="tool-btn" title="مكالمة فيديو جماعية" onclick="startGroupCall(true)">🎥</button>
+        <button class="tool-btn" id="switchCamBtn" title="تبديل الكاميرا" onclick="switchCamera()" style="display: none;">🔄</button>
         <button class="tool-btn" id="endCallBtn" title="إنهاء المكالمة" onclick="endCall()" style="display: none;">🛑</button>
         
         <input type="text" id="msgInput" placeholder="اكتب رسالتك هنا..." onkeypress="if(event.key==='Enter') send()">
@@ -388,6 +389,9 @@
         let isMicMuted = false;
         let isHost = false;
         let peersList = {}; // قائمة أسماء الأعضاء المتصلين
+        let currentFacingMode = 'user';
+        let isVideoCallActive = false;
+        let isSwitchingCamera = false;
 
         let mediaRecorder;
         let audioChunks = [];
@@ -557,6 +561,9 @@
         }
 
         function startGroupCall(isVideo) {
+            isVideoCallActive = isVideo;
+            currentFacingMode = 'user';
+
             // إضافة قيود الكاميرا والمايك لدقة ثابتة وموفرة للبيانات
             const mediaConstraints = {
                 audio: {
@@ -564,6 +571,7 @@
                     noiseSuppression: true
                 },
                 video: isVideo ? {
+                    facingMode: { ideal: currentFacingMode },
                     width: { ideal: 1280, max: 1280 },
                     height: { ideal: 720, max: 720 },
                     frameRate: { ideal: 15, max: 24 } // تقليل الإطارات يمنع التقطيع تماماً
@@ -573,6 +581,7 @@
             navigator.mediaDevices.getUserMedia(mediaConstraints).then(stream => {
                 myStream = stream;
                 document.getElementById('endCallBtn').style.display = 'flex';
+                document.getElementById('switchCamBtn').style.display = isVideo ? 'flex' : 'none';
                 videoArea.style.display = 'grid';
 
                 addVideoElement(myPeerId, myName + ' (أنت)', myStream, true);
@@ -585,12 +594,95 @@
                 showToast(isVideo ? '📹 بدأت المكالمة (بوضع توفير البيانات والـ HD)' : '📞 بدأت المكالمة الصوتية', 'info');
 
             }).catch(err => {
+                isVideoCallActive = false;
                 showToast('❌ يتطلب الإذن للوصول للمايك والكاميرا', 'gold');
             });
         }
 
+        async function switchCamera() {
+            if (!myStream || !isVideoCallActive || isSwitchingCamera) return;
+            isSwitchingCamera = true;
+
+            const prevFacingMode = currentFacingMode;
+            const nextFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+            const oldVideoTrack = myStream.getVideoTracks()[0];
+
+            try {
+                if (oldVideoTrack) {
+                    oldVideoTrack.stop();
+                    myStream.removeTrack(oldVideoTrack);
+                }
+                await new Promise(resolve => setTimeout(resolve, 250));
+
+                const newStream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: {
+                        facingMode: { exact: nextFacingMode },
+                        width: { ideal: 1280, max: 1280 },
+                        height: { ideal: 720, max: 720 },
+                        frameRate: { ideal: 15, max: 24 }
+                    }
+                });
+
+                const newVideoTrack = newStream.getVideoTracks()[0];
+                myStream.addTrack(newVideoTrack);
+
+                await Promise.all(Object.values(activeCalls).map(async call => {
+                    if (call.peerConnection) {
+                        const sender = call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+                        if (sender) await sender.replaceTrack(newVideoTrack).catch(() => {});
+                        optimizeBandwidth(call.peerConnection);
+                    }
+                }));
+
+                const localCard = document.getElementById('vid-card-' + myPeerId);
+                if (localCard) {
+                    const localVideo = localCard.querySelector('video');
+                    if (localVideo) {
+                        localVideo.srcObject = null;
+                        localVideo.srcObject = myStream;
+                        localVideo.play().catch(() => {});
+                    }
+                }
+
+                currentFacingMode = nextFacingMode;
+                showToast(currentFacingMode === 'environment' ? '📷 الكاميرا الخلفية' : '🤳 الكاميرا الأمامية', 'info');
+            } catch (err) {
+                showToast('❌ تعذر تبديل الكاميرا: ' + (err.name || ''), 'gold');
+                try {
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                    const fallbackStream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: { facingMode: prevFacingMode }
+                    });
+                    const fallbackTrack = fallbackStream.getVideoTracks()[0];
+                    myStream.addTrack(fallbackTrack);
+                    Object.values(activeCalls).forEach(call => {
+                        if (call.peerConnection) {
+                            const sender = call.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+                            if (sender) sender.replaceTrack(fallbackTrack).catch(() => {});
+                        }
+                    });
+                    const localCard = document.getElementById('vid-card-' + myPeerId);
+                    if (localCard) {
+                        const localVideo = localCard.querySelector('video');
+                        if (localVideo) {
+                            localVideo.srcObject = null;
+                            localVideo.srcObject = myStream;
+                            localVideo.play().catch(() => {});
+                        }
+                    }
+                } catch (_) {}
+            } finally {
+                isSwitchingCamera = false;
+            }
+        }
+
         function handleIncomingCall(call) {
             if(confirm(`📞 مكالمة واردة من ${call.metadata?.user || 'عضو'}.. هل تريد الرد؟`)) {
+                const isVideo = Boolean(call.metadata?.video);
+                isVideoCallActive = isVideo;
+                currentFacingMode = 'user';
                 
                 // تطبيق نفس القيود الموفرة للبيانات على المستلم أيضاً
                 const mediaConstraints = {
@@ -598,7 +690,8 @@
                         echoCancellation: true,
                         noiseSuppression: true
                     },
-                    video: call.metadata?.video ? {
+                    video: isVideo ? {
+                        facingMode: { ideal: currentFacingMode },
                         width: { ideal: 1280, max: 1280 },
                         height: { ideal: 720, max: 720 },
                         frameRate: { ideal: 15, max: 24 }
@@ -608,6 +701,7 @@
                 navigator.mediaDevices.getUserMedia(mediaConstraints).then(stream => {
                     myStream = stream;
                     document.getElementById('endCallBtn').style.display = 'flex';
+                    document.getElementById('switchCamBtn').style.display = isVideo ? 'flex' : 'none';
                     videoArea.style.display = 'grid';
 
                     addVideoElement(myPeerId, myName + ' (أنت)', myStream, true);
@@ -615,6 +709,7 @@
                     setupCallStream(call);
 
                 }).catch(() => {
+                    isVideoCallActive = false;
                     showToast('❌ تعذر فتح الكاميرا أو المايك', 'gold');
                 });
             } else {
@@ -680,8 +775,12 @@
                 myStream = null;
             }
 
+            isVideoCallActive = false;
+            isSwitchingCamera = false;
+            currentFacingMode = 'user';
             videoArea.innerHTML = '';
             videoArea.style.display = 'none';
+            document.getElementById('switchCamBtn').style.display = 'none';
             document.getElementById('endCallBtn').style.display = 'none';
             showToast('🔴 انتهت المكالمة الجماعية', 'info');
         }
