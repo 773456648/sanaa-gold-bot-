@@ -123,6 +123,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const cfg = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] } };
 const baseTitle = document.title;
+// بيانات الملفات والصوت لازم تكون base64 فقط، بدون أي علامات قد تكسر الخاصية
+const SAFE_DATA_RE = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(;[a-z0-9=.+-]+)*;base64,[a-z0-9+/=]+$/i;
 
 let peer = null, myName = '', myRoom = '', myPeerId = '', isHost = false;
 let conns = {}, connecting = {}, activeCalls = {}, peersList = {};
@@ -221,6 +223,7 @@ function joinRoom() {
   });
   peer.on('error', err => {
     if (err.type === 'peer-unavailable') {
+      delete connecting[myRoom]; // حتى نقدر نعيد المحاولة لاحقاً
       if (!Object.keys(conns).length) toast('⚠️ الزعيم غير متصل بهذه الغرفة', true);
     } else toast('⚠️ خطأ اتصال: ' + err.type, true);
   });
@@ -243,9 +246,12 @@ function handleConn(c) {
     sendWant(c.peer); // أعد إرسال حالة الإيقاف عند كل اتصال جديد
   });
   c.on('data', d => onData(d, c));
+  c.on('error', () => { delete connecting[c.peer]; });
   c.on('close', () => {
-    delete conns[c.peer];
     delete connecting[c.peer];
+    // اتصال مكرر قديم: لا نلمس الاتصال الحالي
+    if (conns[c.peer] !== c) return;
+    delete conns[c.peer];
     delete wantOff[c.peer];
     delete pausedBy[c.peer];
     if (peersList[c.peer]) {
@@ -257,11 +263,12 @@ function handleConn(c) {
   });
 }
 function onData(d, c) {
+  if (!d || typeof d !== 'object') return;
   switch (d.type) {
     case 'join':
-      peersList[d.peerId] = d.user;
+      peersList[d.peerId] = String(d.user ?? '').slice(0, 40);
       renderMembers();
-      sys(`${d.user} انضم للمجموعة`);
+      sys(`${peersList[d.peerId]} انضم للمجموعة`);
       if (isHost) {
         c.send({ type: 'peers_list', list: [{ id: myPeerId, name: myName }, ...Object.keys(conns).filter(id => id !== d.peerId).map(id => ({ id, name: peersList[id] }))] });
         c.send({ type: 'history', list: history_.slice(-100) });
@@ -269,17 +276,19 @@ function onData(d, c) {
       if (myStream && myPeerId < d.peerId) callPeer(d.peerId);
       break;
     case 'peers_list':
-      d.list.forEach(p => { if (p.id !== myPeerId) { peersList[p.id] = p.name; connectTo(p.id); } });
+      if (!Array.isArray(d.list)) break;
+      d.list.forEach(p => { if (p && p.id && p.id !== myPeerId) { peersList[p.id] = p.name; connectTo(p.id); } });
       renderMembers();
       break;
     case 'history':
-      d.list.forEach(m => pushMsg(m, true));
+      if (Array.isArray(d.list)) d.list.forEach(m => pushMsg(m, true));
       break;
     case 'msg': case 'file': case 'voice':
+      d.sid = c.peer; // المرسل الحقيقي هو الاتصال نفسه، لا ما تدّعيه الرسالة
       pushMsg(d);
       break;
     case 'typing':
-      showTyping(d.user);
+      showTyping(String(d.user ?? ''));
       break;
     case 'media':
       onRemotePause(c.peer, d.kind, d.off);
@@ -313,14 +322,15 @@ function publish(m) {
   sendAll(m);
 }
 function pushMsg(m, silent) {
-  if (!m.id || seen.has(m.id)) return;
+  if (!m || typeof m !== 'object' || !m.id || seen.has(m.id)) return;
+  if (!['msg', 'file', 'voice'].includes(m.type)) return;
   seen.add(m.id);
   history_.push(m);
   if (history_.length > 200) history_.shift();
   renderMsg(m);
   if (silent || m.sid === myPeerId) return;
   beep();
-  if (m.type === 'msg' && m.text.includes('@' + myName)) toast(`💬 ${m.user} أشار إليك`, true);
+  if (m.type === 'msg' && String(m.text ?? '').includes('@' + myName)) toast(`💬 ${m.user} أشار إليك`, true);
   if (document.hidden) { unread++; document.title = `(${unread}) ${baseTitle}`; }
 }
 function renderMsg(m) {
@@ -328,20 +338,20 @@ function renderMsg(m) {
   const time = new Date(m.t).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
   let body = '';
   if (m.type === 'msg') {
-    body = esc(m.text).replace(/@([^\s@]+)/g, '<span class="mention">@$1</span>');
+    body = esc(String(m.text ?? '').slice(0, 2000)).replace(/@([^\s@]+)/g, '<span class="mention">@$1</span>');
   } else if (m.type === 'voice') {
     if (!isSafeData(m.data)) return;
-    body = `<audio controls src="${m.data}"></audio>`;
+    body = `<audio controls src="${esc(m.data)}"></audio>`;
   } else if (m.type === 'file') {
     if (!isSafeData(m.data)) return;
     const ft = String(m.ftype || '');
-    if (ft.startsWith('image/')) body = `<img class="media" src="${m.data}" alt="">`;
-    else if (ft.startsWith('video/')) body = `<video class="media" src="${m.data}" controls></video>`;
-    else body = `<a class="dl" href="${m.data}" download="${esc(m.name)}">📥 تحميل: ${esc(m.name)}</a>`;
+    if (ft.startsWith('image/')) body = `<img class="media" src="${esc(m.data)}" alt="">`;
+    else if (ft.startsWith('video/')) body = `<video class="media" src="${esc(m.data)}" controls></video>`;
+    else body = `<a class="dl" href="${esc(m.data)}" download="${esc(m.name)}">📥 تحميل: ${esc(m.name)}</a>`;
   }
   addEl(`<div class="msg ${mine ? 'me' : 'other'}"><b>${esc(m.user)} <small>${time}</small></b>${body}</div>`);
 }
-function isSafeData(d) { return typeof d === 'string' && /^data:[\w.+-]+\/[\w.+-]+[;,]/.test(d); }
+function isSafeData(d) { return typeof d === 'string' && d.length < 40e6 && SAFE_DATA_RE.test(d); }
 function send() {
   const i = $('msgInput');
   const t = i.value.trim();
@@ -363,23 +373,31 @@ function onFile(e) {
 async function toggleVoice() {
   const btn = $('recordBtn');
   if (!recording) {
+    let s;
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s = await navigator.mediaDevices.getUserMedia({ audio: true });
       chunks = [];
-      recorder = new MediaRecorder(s);
-      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-      recorder.onstop = () => {
+      const rec = new MediaRecorder(s);
+      recorder = rec;
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
         s.getTracks().forEach(t => t.stop());
+        const parts = chunks;
+        chunks = [];
+        if (!parts.length) return;
         const r = new FileReader();
         r.onload = () => publish({ type: 'voice', data: r.result });
-        r.readAsDataURL(new Blob(chunks, { type: 'audio/webm' }));
+        r.readAsDataURL(new Blob(parts, { type: rec.mimeType || 'audio/webm' }));
       };
-      recorder.start();
+      rec.start();
       recording = true;
       btn.classList.add('rec');
       btn.textContent = '⏹️';
       toast('🔴 جاري التسجيل.. اضغط ثانية للإرسال');
-    } catch (e) { toast('❌ يلزم السماح بالمايك للتسجيل', true); }
+    } catch (e) {
+      if (s) s.getTracks().forEach(t => t.stop());
+      toast('❌ تعذر بدء التسجيل (تحقق من المايك والإذن)', true);
+    }
   } else {
     recorder.stop();
     recording = false;
@@ -414,6 +432,9 @@ async function startGroupCall(isVideo) {
 function startCallUI() {
   $('videoArea').style.display = 'grid';
   $('endCallBtn').style.display = 'flex';
+  // الأزرار تبدأ من حالتها الطبيعية لأن الستريم جديد
+  $('micBtn').classList.remove('off');
+  $('camBtn').classList.remove('off');
   ['switchCamBtn', 'camBtn', 'screenBtn'].forEach(id => $(id).style.display = isVideoCallActive ? 'flex' : 'none');
   addVideo('local', myName + ' (أنت)', myStream, true);
 }
@@ -488,7 +509,7 @@ function optimizeBandwidth(pc) {
   pc.getSenders().forEach(s => {
     if (s.track && s.track.kind === 'video') {
       const p = s.getParameters();
-      if (!p.encodings) p.encodings = [{}];
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
       p.encodings[0].maxBitrate = 600000;
       s.setParameters(p).catch(() => {});
     }
@@ -500,14 +521,46 @@ function addVideo(id, label, stream, isLocal) {
     card = document.createElement('div');
     card.className = 'video-card';
     card.id = 'vid-' + id;
-    card.innerHTML = `<video autoplay playsinline ${isLocal ? 'muted' : ''}></video>
-      <div class="user-label">${esc(label)}</div>
-      ${isLocal ? '' : `
-        <div class="vid-btns">
-          <button class="vid-btn" id="mute-${id}" title="كتم صوته عندي" onclick="toggleRemoteAudio('${id}')">🔊</button>
-          <button class="vid-btn" id="hide-${id}" title="إيقاف فيديوه عندي" onclick="toggleRemoteVideo('${id}')">🎥</button>
-        </div>
-        <div class="vid-off">🚫 الفيديو متوقف عندك</div>`}`;
+
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.setAttribute('playsinline', '');
+    if (isLocal) video.muted = true;
+    card.appendChild(video);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'user-label';
+    lbl.textContent = label;
+    card.appendChild(lbl);
+
+    if (!isLocal) {
+      // الأزرار تُنشأ كعناصر DOM مباشرة حتى لا يُدرج معرّف العضو داخل كود JS
+      const btns = document.createElement('div');
+      btns.className = 'vid-btns';
+
+      const mb = document.createElement('button');
+      mb.className = 'vid-btn';
+      mb.id = 'mute-' + id;
+      mb.title = 'كتم صوته عندي';
+      mb.textContent = '🔊';
+      mb.addEventListener('click', () => toggleRemoteAudio(id));
+
+      const hb = document.createElement('button');
+      hb.className = 'vid-btn';
+      hb.id = 'hide-' + id;
+      hb.title = 'إيقاف فيديوه عندي';
+      hb.textContent = '🎥';
+      hb.addEventListener('click', () => toggleRemoteVideo(id));
+
+      btns.appendChild(mb);
+      btns.appendChild(hb);
+      card.appendChild(btns);
+
+      const off = document.createElement('div');
+      off.className = 'vid-off';
+      off.textContent = '🚫 الفيديو متوقف عندك';
+      card.appendChild(off);
+    }
     $('videoArea').appendChild(card);
   }
   const v = card.querySelector('video');
@@ -552,6 +605,7 @@ function sendWant(peerId) {
 }
 // استقبال طلب من الطرف الآخر: يوقف إرسالي له أو يرجعه
 function onRemotePause(peerId, kind, off) {
+  if (kind !== 'audio' && kind !== 'video') return;
   pausedBy[peerId] = pausedBy[peerId] || {};
   pausedBy[peerId][kind] = !!off;
   applyOutgoing(peerId, kind);
