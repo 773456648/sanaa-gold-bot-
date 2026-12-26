@@ -410,7 +410,7 @@ async function toggleVoice() {
 function getMedia(isVideo) {
   return navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true },
-    video: isVideo ? { facingMode: { ideal: facing }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 15, max: 20 } } : false
+    video: isVideo ? { facingMode: { ideal: facing }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 15, max: 30 } } : false
   });
 }
 async function startGroupCall(isVideo) {
@@ -715,7 +715,7 @@ async function switchCamera() {
   try {
     if (old) { old.stop(); myStream.removeTrack(old); }
     await new Promise(r => setTimeout(r, 250));
-    const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: next }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 15, max: 20 } } });
+    const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: next }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 15, max: 30 } } });
     const nt = ns.getVideoTracks()[0];
     myStream.addTrack(nt);
     replaceVideo();
