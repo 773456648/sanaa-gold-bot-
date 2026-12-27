@@ -510,7 +510,7 @@ function optimizeBandwidth(pc) {
     if (s.track && s.track.kind === 'video') {
       const p = s.getParameters();
       if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-      p.encodings[0].maxBitrate = 300000; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1;
+      p.encodings[0].maxBitrate = 600000; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1; p.encodings[0].scaleResolutionDownBy = 1;
       s.setParameters(p).catch(() => {});
     }
   });
