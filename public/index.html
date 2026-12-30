@@ -116,6 +116,9 @@ function card(device, it) {
       b.disabled = false;
     };
     box.append(b);
+    const m = el('button', 'mt-3 ms-2 rounded-lg bg-teal-700 text-white px-4 py-2 text-sm font-bold', 'تشخيص المودم');
+    m.onclick = async () => { m.disabled = true; await diagnoseModem(device, it.type); m.disabled = false; };
+    box.append(m);
   }
   return box;
 }
@@ -227,6 +230,132 @@ async function diagnose() {
     `المتصفح: ${navigator.userAgent}`
   ].join('\n'));
   $('list').before(box);
+}
+
+// ===== تشخيص المودم (أوامر قراءة فقط) =====
+const AT = [
+  ['ATI','معلومات المودم'], ['AT+CGMR','إصدار الفيرموير'], ['AT+CPIN?','الشريحة'],
+  ['AT+CSQ','قوة الإشارة'], ['AT+CREG?','التسجيل 2G/3G'], ['AT+CEREG?','التسجيل 4G'], ['AT+COPS?','المشغّل']
+];
+const done = t => /(^|\n)\s*(OK|ERROR|\+CM[ES] ERROR.*)\s*\r?\n/.test(t);
+const limit = (p, ms) => {
+  let id;
+  return Promise.race([p, new Promise((_, no) => id = setTimeout(() => no(new Error('انتهت المهلة')), ms))])
+    .finally(() => clearTimeout(id));
+};
+
+async function serialLink(port) {
+  await port.open({ baudRate: 115200 });
+  const reader = port.readable.getReader(), writer = port.writable.getWriter();
+  const close = async () => {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock(); writer.releaseLock();
+    await port.close().catch(() => {});
+  };
+  const send = async cmd => {
+    await writer.write(new TextEncoder().encode(cmd + '\r'));
+    const dec = new TextDecoder(); let text = '';
+    const end = Date.now() + 3000;
+    while (!done(text)) {
+      const { value, done: closed } = await limit(reader.read(), Math.max(1, end - Date.now()));
+      if (closed) break;
+      text += dec.decode(value, { stream: true });
+    }
+    return text;
+  };
+  try {
+    if (!(await send('AT')).includes('OK')) throw new Error('لا يوجد رد AT');
+    return { send, close };
+  } catch (e) { await close(); throw e; }
+}
+
+async function usbLink(d) {
+  await d.open();
+  if (!d.configuration) await d.selectConfiguration(d.configurations[0].configurationValue);
+  const list = d.configuration.interfaces
+    .filter(f => f.alternates[0].interfaceClass !== 0x08)
+    .map(f => f.interfaceNumber);
+  const comm = d.configuration.interfaces.find(f => f.alternates[0].interfaceClass === 0x02);
+  await d.close();
+  for (const n of list) {
+    try {
+      await d.open();
+      const face = d.configuration.interfaces.find(f => f.interfaceNumber === n);
+      const bulk = (a, dir) => a.endpoints.find(e => e.type === 'bulk' && e.direction === dir);
+      const alt = face.alternates.find(a => bulk(a, 'in') && bulk(a, 'out'));
+      if (!alt) { await d.close(); continue; }
+      await d.claimInterface(n);
+      if (alt.alternateSetting) await d.selectAlternateInterface(n, alt.alternateSetting);
+      if (comm) await d.controlTransferOut({ requestType: 'class', recipient: 'interface',
+        request: 0x22, value: 3, index: comm.interfaceNumber }).catch(() => {});
+      const inEp = bulk(alt, 'in').endpointNumber, outEp = bulk(alt, 'out').endpointNumber;
+      const send = async cmd => {
+        await limit(d.transferOut(outEp, new TextEncoder().encode(cmd + '\r')), 2000);
+        let text = ''; const end = Date.now() + 3000;
+        while (!done(text)) {
+          const r = await limit(d.transferIn(inEp, 512), Math.max(1, end - Date.now()));
+          if (r.status !== 'ok') throw new Error(r.status);
+          text += new TextDecoder().decode(r.data);
+        }
+        return text;
+      };
+      if ((await send('AT')).includes('OK')) return { send, close: () => d.close() };
+    } catch (e) { console.warn('واجهة', n, e); }
+    if (d.opened) await d.close().catch(() => {});
+  }
+  throw new Error('لا يوجد منفذ أوامر AT متاح. المودم في وضع بطاقة الشبكة أو الهاتف يحجزه.');
+}
+
+function meaning(cmd, raw) {
+  if (/ERROR/.test(raw)) return 'المودم لا يدعم الأمر أو رفضه';
+  let m;
+  if (cmd === 'AT+CSQ' && (m = raw.match(/\+CSQ:\s*(\d+)/))) {
+    const n = +m[1];
+    if (n === 99) return 'الإشارة غير معروفة';
+    const q = n < 10 ? 'ضعيفة: غيّر مكان المودم' : n < 15 ? 'متوسطة' : n < 20 ? 'جيدة' : 'ممتازة';
+    return `${-113 + 2 * n} dBm، ${q}`;
+  }
+  if (cmd === 'AT+CPIN?') {
+    if (raw.includes('READY')) return 'الشريحة جاهزة';
+    if (raw.includes('SIM PIN')) return 'الشريحة مقفلة برمز PIN';
+    return 'راجع رد المودم';
+  }
+  if (/REG\?/.test(cmd) && (m = raw.match(/REG:\s*\d+,\s*(\d+)/)))
+    return ['غير مسجل', 'مسجل في الشبكة', 'يبحث عن شبكة', 'التسجيل مرفوض: راجع المشغّل', 'غير معروف', 'مسجل (تجوال)'][+m[1]] || 'حالة ' + m[1];
+  return '';
+}
+
+async function diagnoseModem(device, type) {
+  if (!confirm('قد ينقطع إنترنت المودم مؤقتاً أثناء التشخيص. متابعة؟')) return;
+  notify('جارٍ التشخيص…', 'warn');
+  let link;
+  try {
+    link = await (type === 'usb' ? usbLink(device) : serialLink(device));
+    const lines = [`تقرير المودم: ${device.productName || 'منفذ تسلسلي'}`, now()];
+    for (const [cmd, label] of AT) {
+      try {
+        const raw = await link.send(cmd);
+        const clean = raw.replace(cmd, '').replace(/\bOK\b/g, '').trim();
+        lines.push(`\n${label}: ${meaning(cmd, raw)}\n${clean}`);
+      } catch (e) { lines.push(`\n${label}: لا رد، توقف التشخيص`); break; }
+    }
+    showReport(lines.join('\n'));
+  } catch (e) {
+    notify(explain(e));
+  } finally {
+    if (link) await link.close().catch(() => {});
+  }
+}
+
+function showReport(text) {
+  const box = el('section', 'rounded-xl bg-white border border-slate-300 p-4');
+  const copy = el('button', 'mt-3 rounded-lg bg-slate-800 text-white px-4 py-2 text-sm font-bold', 'نسخ التقرير');
+  copy.onclick = () => navigator.clipboard.writeText(text).then(() => copy.textContent = 'تم النسخ');
+  box.append(el('pre', 'whitespace-pre-wrap break-words text-sm', text), copy);
+  $('report')?.remove();
+  box.id = 'report';
+  $('list').before(box);
+  box.scrollIntoView();
 }
 
 // البدء
