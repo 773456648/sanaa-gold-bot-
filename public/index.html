@@ -1,3 +1,404 @@
-<div class="header">
-  <h1>👑 https://arabic-ui-master-3l6s.onrender.com/ تم تعطيل النضام ادخل عبر البرط هذا 👑</h1>
-  <span class="role-badge" id="role" 
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مكتشف أجهزة USB والمودم</title>
+    <!-- تحميل Tailwind CSS للتصميم العصري والمتجاوب -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل خط Tajawal / Cairo لدعم اللغة العربية بأفضل شكل -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+        }
+        /* تحسين شكل شريط التمرير */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col justify-between">
+
+    <!-- الشريط العلوي -->
+    <header class="bg-slate-800/80 backdrop-blur-md border-b border-slate-700 sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
+                    <!-- أيقونة USB SVG -->
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v14m0 0l-3-3m3 3l3-3m-6 5a2 2 0 100 4 2 2 0 000-4zm6-11a2 2 0 100 4 2 2 0 000-4zM6 9a2 2 0 100 4 2 2 0 000-4z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">مكتشف أجهزة USB والمودم</h1>
+                    <p class="text-xs text-slate-400">نظام فحص وتعرف عبر المتصفح (WebUSB & Web Serial)</p>
+                </div>
+            </div>
+
+            <!-- مؤشر دعم المتصفح -->
+            <div id="browserSupportBadge" class="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-700 text-slate-300">
+                <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse"></span>
+                جاري فحص دعم المتصفح...
+            </div>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="max-w-5xl w-full mx-auto px-4 py-8 flex-grow">
+
+        <!-- صندوق التنبيهات / الرسائل المخصص (بدلاً من alert) -->
+        <div id="messageBox" class="hidden mb-6 p-4 rounded-xl border transition-all duration-300 flex items-start gap-3">
+            <div id="messageIcon" class="mt-0.5"></div>
+            <div class="flex-grow">
+                <h4 id="messageTitle" class="font-bold text-sm"></h4>
+                <p id="messageText" class="text-sm opacity-90 mt-1"></p>
+            </div>
+            <button onclick="hideMessage()" class="text-current opacity-60 hover:opacity-100 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- بطاقة التحكم الرئيسية -->
+        <section class="bg-slate-800 rounded-2xl border border-slate-700 p-6 sm:p-8 shadow-xl mb-8">
+            <div class="text-center max-w-2xl mx-auto mb-8">
+                <h2 class="text-2xl font-bold mb-3 text-white">اختر طريقة التعرف على الجهاز</h2>
+                <p class="text-slate-400 text-sm sm:text-base leading-relaxed">
+                    لأسباب أمنية في المتصفحات، يجب أن تضغط على أحد الأزرار أدناه للسماح للمتصفح بعرض قائمة الأجهزة المتصلة عبر منفذ USB واختيار الجهاز الذي تريد فحصه.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- زر فحص أجهزة USB العامة -->
+                <button id="scanUsbBtn" onclick="requestUSBDevice()" class="group relative flex flex-col items-center justify-center p-6 rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white shadow-lg shadow-blue-900/40 transition-all duration-200 active:scale-95 border border-blue-400/20">
+                    <div class="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path>
+                        </svg>
+                    </div>
+                    <span class="text-lg font-bold">فحص جهاز USB عام</span>
+                    <span class="text-xs text-blue-100 mt-1 text-center">مناسب للطابعات، الهواتف، المبرمجات، إلخ (WebUSB)</span>
+                </button>
+
+                <!-- زر فحص المودم والأجهزة التسلسلية -->
+                <button id="scanSerialBtn" onclick="requestSerialDevice()" class="group relative flex flex-col items-center justify-center p-6 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white shadow-lg shadow-emerald-900/40 transition-all duration-200 active:scale-95 border border-emerald-400/20">
+                    <div class="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"></path>
+                        </svg>
+                    </div>
+                    <span class="text-lg font-bold">فحص مودم / منفذ تسلسلي</span>
+                    <span class="text-xs text-emerald-100 mt-1 text-center">مناسب للمودم (3G/4G)، الراوتر، و Arduino (Web Serial)</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- قسم الأجهزة المكتشفة -->
+        <section>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <span>الأجهزة التي تم التعرف عليها</span>
+                    <span id="deviceCount" class="text-xs bg-slate-700 text-slate-300 px-2.5 py-0.5 rounded-full">0</span>
+                </h3>
+                <button onclick="clearDevices()" id="clearBtn" class="hidden text-xs text-red-400 hover:text-red-300 transition font-semibold">
+                    مسح القائمة
+                </button>
+            </div>
+
+            <!-- رسالة الحالة الفارغة -->
+            <div id="emptyState" class="bg-slate-800/50 border border-dashed border-slate-700 rounded-2xl p-10 text-center">
+                <div class="w-16 h-16 mx-auto rounded-full bg-slate-800 flex items-center justify-center mb-4 text-slate-500">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                </div>
+                <p class="text-slate-400 font-semibold">لم يتم إضافة أي جهاز بعد</p>
+                <p class="text-slate-500 text-sm mt-1">قم بتوصيل الجهاز بمنفذ USB ثم اضغط على أحد أزرار الفحص بالأعلى.</p>
+            </div>
+
+            <!-- شبكة عرض بطاقات الأجهزة -->
+            <div id="devicesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- ملاحظة تقنية هامة -->
+        <section class="mt-10 bg-slate-800/40 rounded-2xl border border-slate-700/60 p-5 text-sm text-slate-400">
+            <h4 class="text-slate-200 font-bold mb-2 flex items-center gap-2">
+                <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                معلومات هامة لضمان عمل النظام:
+            </h4>
+            <ul class="list-disc list-inside space-y-1.5 mr-2 leading-relaxed">
+                <li><strong>المتصفحات المدعومة:</strong> يعمل النظام بشكل ممتاز على <strong>Google Chrome</strong> و <strong>Microsoft Edge</strong> و <strong>Opera</strong>. (متصفح Safari و Firefox لا يدعمان هذه التقنيات حالياً).</li>
+                <li><strong>الاتصال الآمن:</strong> يجب فتح الصفحة عبر رابط آمن (<code class="bg-slate-900 px-1.5 py-0.5 rounded text-blue-300">https://</code>) أو محلياً (<code class="bg-slate-900 px-1.5 py-0.5 rounded text-blue-300">localhost</code>).</li>
+                <li><strong>معرف الشركة (VID):</strong> يعرض النظام رقم <code class="bg-slate-900 px-1.5 py-0.5 rounded text-emerald-300">VID</code> و <code class="bg-slate-900 px-1.5 py-0.5 rounded text-emerald-300">PID</code> بصيغة Hexadecimal ويمكنك من خلالهما معرفة الشركة المصنعة بدقة (مثل Huawei, ZTE, Qualcomm).</li>
+            </ul>
+        </section>
+
+    </main>
+
+    <!-- التذييل -->
+    <footer class="border-t border-slate-800 py-5 text-center text-xs text-slate-500">
+        نظام التعرف على أجهزة USB عبر المتصفح &copy; 2026
+    </footer>
+
+    <script>
+        // قائمة لتخزين الأجهزة المكتشفة ومنع تكرارها
+        const discoveredDevices = [];
+
+        // قاموس مصغر لأسماء الشركات الشهيرة عبر الـ Vendor ID (VID)
+        const knownVendors = {
+            '12D1': 'Huawei (هواوي - مودم/هواتف)',
+            '19D2': 'ZTE (زد تي إي - مودم)',
+            '05C6': 'Qualcomm (كوالكوم)',
+            '0E8D': 'MediaTek (ميدياتك)',
+            '04E8': 'Samsung (سامسونج)',
+            '05AC': 'Apple (أبل)',
+            '2341': 'Arduino (أردوينو)',
+            '1A86': 'QinHeng Electronics (CH340 Serial/USB)',
+            '10C4': 'Silicon Labs (CP210x UART)',
+            '0403': 'FTDI (محول تسلسلي)',
+            '04A9': 'Canon (كانون)',
+            '03F0': 'HP (إتش بي)',
+            '04B8': 'Epson (إبسون)',
+            '0781': 'SanDisk (سانديسك)',
+            '0951': 'Kingston (كينجستون)',
+            '8087': 'Intel (إنتل)',
+            '0BDA': 'Realtek (ريلتك)'
+        };
+
+        // دالة لتحويل الرقم إلى Hexadecimal من 4 خانات
+        function toHex(num) {
+            if (num === undefined || num === null) return 'غير معروف';
+            return num.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        // فحص دعم المتصفح عند تحميل الصفحة
+        window.addEventListener('DOMContentLoaded', () => {
+            const hasUSB = 'usb' in navigator;
+            const hasSerial = 'serial' in navigator;
+            const badge = document.getElementById('browserSupportBadge');
+
+            if (hasUSB || hasSerial) {
+                badge.className = 'flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-emerald-900/50 text-emerald-300 border border-emerald-700/50';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> المتصفح يدعم الاتصال (${hasUSB ? 'USB' : ''}${hasUSB && hasSerial ? ' + ' : ''}${hasSerial ? 'Serial' : ''})`;
+            } else {
+                badge.className = 'flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-red-900/50 text-red-300 border border-red-700/50';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-400"></span> المتصفح لا يدعم WebUSB أو Web Serial`;
+                showMessage('متصفح غير مدعوم', 'يرجى استخدام متصفح Google Chrome أو Microsoft Edge أو Opera على جهاز الكمبيوتر لكي تتمكن من فحص أجهزة USB.', 'error');
+            }
+        });
+
+        // دالة عرض الرسائل والتنبيهات داخل الصفحة (بدلاً من alert)
+        function showMessage(title, text, type = 'info') {
+            const box = document.getElementById('messageBox');
+            const titleEl = document.getElementById('messageTitle');
+            const textEl = document.getElementById('messageText');
+            const iconEl = document.getElementById('messageIcon');
+
+            box.classList.remove('hidden', 'bg-blue-900/40', 'border-blue-700', 'text-blue-200', 'bg-emerald-900/40', 'border-emerald-700', 'text-emerald-200', 'bg-red-900/40', 'border-red-700', 'text-red-200');
+
+            if (type === 'error') {
+                box.classList.add('bg-red-900/40', 'border-red-700', 'text-red-200');
+                iconEl.innerHTML = `<svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            } else if (type === 'success') {
+                box.classList.add('bg-emerald-900/40', 'border-emerald-700', 'text-emerald-200');
+                iconEl.innerHTML = `<svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            } else {
+                box.classList.add('bg-blue-900/40', 'border-blue-700', 'text-blue-200');
+                iconEl.innerHTML = `<svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+            }
+
+            titleEl.textContent = title;
+            textEl.textContent = text;
+        }
+
+        function hideMessage() {
+            document.getElementById('messageBox').classList.add('hidden');
+        }
+
+        // 1. طلب الاتصال بجهاز USB عام باستخدام WebUSB API
+        async function requestUSBDevice() {
+            if (!('usb' in navigator)) {
+                showMessage('غير مدعوم', 'هذا المتصفح لا يدعم تقنية WebUSB. يرجى استخدام Chrome أو Edge.', 'error');
+                return;
+            }
+
+            try {
+                // إظهار نافذة اختيار الأجهزة للمستخدم
+                const device = await navigator.usb.requestDevice({ filters: [] });
+
+                const vidHex = toHex(device.vendorId);
+                const pidHex = toHex(device.productId);
+                const vendorGuess = knownVendors[vidHex] || device.manufacturerName || 'غير معروف';
+
+                const deviceInfo = {
+                    id: `usb-${vidHex}-${pidHex}-${device.serialNumber || Date.now()}`,
+                    type: 'WebUSB',
+                    name: device.productName || 'جهاز USB غير مسمى',
+                    manufacturer: vendorGuess,
+                    vid: vidHex,
+                    pid: pidHex,
+                    serialNumber: device.serialNumber || 'غير متوفر',
+                    usbVersion: `${device.usbVersionMajor}.${device.usbVersionMinor}`,
+                    timestamp: new Date().toLocaleTimeString('ar-YE')
+                };
+
+                addDeviceToList(deviceInfo);
+                showMessage('تم التعرف على الجهاز بنجاح!', `تم جلب معلومات الجهاز: ${deviceInfo.name}`, 'success');
+            } catch (error) {
+                // إذا قام المستخدم بإلغاء النافذة
+                if (error.name === 'NotFoundError') {
+                    showMessage('تم الإلغاء', 'لم يتم اختيار أي جهاز من القائمة.', 'info');
+                } else {
+                    showMessage('خطأ في الاتصال', `حدث خطأ أثناء محاولة قراءة الجهاز: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // 2. طلب الاتصال بمودم أو منفذ تسلسلي باستخدام Web Serial API
+        async function requestSerialDevice() {
+            if (!('serial' in navigator)) {
+                showMessage('غير مدعوم', 'هذا المتصفح لا يدعم تقنية Web Serial. يرجى استخدام Chrome أو Edge.', 'error');
+                return;
+            }
+
+            try {
+                const port = await navigator.serial.requestPort();
+                const info = port.getInfo();
+
+                const vidHex = toHex(info.usbVendorId);
+                const pidHex = toHex(info.usbProductId);
+                const vendorGuess = knownVendors[vidHex] || 'شركة غير مدرجة في القاموس المحلي';
+
+                const deviceInfo = {
+                    id: `serial-${vidHex}-${pidHex}-${Date.now()}`,
+                    type: 'Web Serial (مودم / منفذ تسلسلي)',
+                    name: info.usbVendorId ? `جهاز تسلسلي (${vendorGuess.split(' ')[0]})` : 'منفذ تسلسلي (COM Port)',
+                    manufacturer: vendorGuess,
+                    vid: vidHex,
+                    pid: pidHex,
+                    serialNumber: 'غير متوفر عبر Serial API',
+                    usbVersion: 'Serial/COM',
+                    timestamp: new Date().toLocaleTimeString('ar-YE')
+                };
+
+                addDeviceToList(deviceInfo);
+                showMessage('تم التعرف على المنفذ التسلسلي / المودم!', `يمكنك الآن قراءة معرفات الجهاز (${vidHex}:${pidHex}).`, 'success');
+            } catch (error) {
+                if (error.name === 'NotFoundError') {
+                    showMessage('تم الإلغاء', 'لم يتم اختيار أي مودم أو منفذ تسلسلي.', 'info');
+                } else {
+                    showMessage('خطأ في الاتصال', `تعذر الوصول إلى المنفذ: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // إضافة الجهاز إلى المصفوفة وإعادة رسم الواجهة
+        function addDeviceToList(deviceInfo) {
+            discoveredDevices.unshift(deviceInfo);
+            renderDevices();
+        }
+
+        // مسح القائمة
+        function clearDevices() {
+            discoveredDevices.length = 0;
+            renderDevices();
+            hideMessage();
+        }
+
+        // نسخ نص معين للحافظة (باستخدام execCommand لتوافق كامل مع المتصفحات و iFrames)
+        function copyText(text, btn) {
+            const tempInput = document.createElement('input');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+
+            const originalText = btn.textContent;
+            btn.textContent = 'تم النسخ!';
+            btn.classList.add('text-emerald-400');
+            setTimeout(() => {
+                btn.textContent = originalText;
+                btn.classList.remove('text-emerald-400');
+            }, 1500);
+        }
+
+        // رسم بطاقات الأجهزة
+        function renderDevices() {
+            const grid = document.getElementById('devicesGrid');
+            const emptyState = document.getElementById('emptyState');
+            const countBadge = document.getElementById('deviceCount');
+            const clearBtn = document.getElementById('clearBtn');
+
+            countBadge.textContent = discoveredDevices.length;
+
+            if (discoveredDevices.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                clearBtn.classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            clearBtn.classList.remove('hidden');
+
+            grid.innerHTML = discoveredDevices.map(dev => `
+                <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-lg hover:border-slate-500 transition-colors">
+                    <div class="flex items-start justify-between gap-3 mb-4">
+                        <div>
+                            <span class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-2 ${dev.type.includes('Serial') ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700/50' : 'bg-blue-900/60 text-blue-300 border border-blue-700/50'}">
+                                ${dev.type}
+                            </span>
+                            <h4 class="text-lg font-bold text-white leading-tight">${dev.name}</h4>
+                            <p class="text-xs text-slate-400 mt-0.5">${dev.manufacturer}</p>
+                        </div>
+                        <span class="text-[11px] text-slate-500 whitespace-nowrap">${dev.timestamp}</span>
+                    </div>
+
+                    <div class="space-y-2 text-sm bg-slate-900/60 rounded-xl p-3.5 border border-slate-700/50">
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">معرف الشركة (VID):</span>
+                            <div class="flex items-center gap-2">
+                                <code class="font-mono text-emerald-400 font-bold">0x${dev.vid}</code>
+                                <button onclick="copyText('${dev.vid}', this)" class="text-[11px] text-slate-500 hover:text-white transition">نسخ</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">معرف المنتج (PID):</span>
+                            <div class="flex items-center gap-2">
+                                <code class="font-mono text-blue-400 font-bold">0x${dev.pid}</code>
+                                <button onclick="copyText('${dev.pid}', this)" class="text-[11px] text-slate-500 hover:text-white transition">نسخ</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">الرقم التسلسلي:</span>
+                            <span class="text-slate-200 font-mono text-xs truncate max-w-[150px]" title="${dev.serialNumber}">${dev.serialNumber}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">الإصدار / البروتوكول:</span>
+                            <span class="text-slate-300 text-xs">${dev.usbVersion}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
+```
