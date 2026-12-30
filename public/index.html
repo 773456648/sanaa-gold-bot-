@@ -1,318 +1,247 @@
-```html
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>التعرف التلقائي على USB</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Cairo', sans-serif; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كاشف أجهزة USB والمودمات</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between">
+<body class="min-h-screen bg-slate-100 text-slate-900">
+<main class="max-w-3xl mx-auto p-4 space-y-4">
+  <header>
+    <h1 class="text-2xl font-bold">كاشف أجهزة USB والمودمات</h1>
+    <p id="power" class="mt-2 rounded-lg bg-slate-800 text-white p-3 text-sm">جارٍ قراءة حالة الشحن…</p>
+  </header>
 
-    <!-- الشريط العلوي -->
-    <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 sticky top-0 z-10">
-        <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
-                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v14m0 0l-3-3m3 3l3-3m-6 5a2 2 0 100 4 2 2 0 000-4zm6-11a2 2 0 100 4 2 2 0 000-4zM6 9a2 2 0 100 4 2 2 0 000-4z"></path>
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-lg sm:text-xl font-bold text-white">مكتشف USB التلقائي</h1>
-                    <p id="statusText" class="text-xs text-emerald-400">جاري مراقبة منفذ USB تلقائياً...</p>
-                </div>
-            </div>
-            <span id="liveDot" class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
-        </div>
-    </header>
+  <div class="grid sm:grid-cols-3 gap-2">
+    <button id="btnUsb" class="rounded-lg bg-teal-700 text-white py-3 font-bold disabled:opacity-40">فحص جهاز USB</button>
+    <button id="btnSerial" class="rounded-lg bg-indigo-700 text-white py-3 font-bold disabled:opacity-40">فحص منفذ تسلسلي</button>
+    <button id="btnRefresh" class="rounded-lg bg-white border border-slate-300 py-3 font-bold">تحديث القائمة</button>
+  </div>
 
-    <!-- المحتوى الرئيسي -->
-    <main class="max-w-3xl w-full mx-auto px-4 py-6 flex-grow">
+  <div id="alerts" class="space-y-2" aria-live="polite"></div>
+  <section id="list" class="space-y-3"></section>
+</main>
 
-        <!-- صندوق الإشعارات -->
-        <div id="messageBox" class="hidden mb-5 p-4 rounded-2xl border flex items-start gap-3 transition-all">
-            <div class="flex-grow">
-                <h4 id="messageTitle" class="font-bold text-sm"></h4>
-                <p id="messageText" class="text-xs opacity-90 mt-1"></p>
-            </div>
-            <button onclick="hideMessage()" class="text-lg leading-none opacity-60 hover:opacity-100">&times;</button>
-        </div>
+<script>
+const VENDORS = {
+  0x12d1:'Huawei', 0x19d2:'ZTE', 0x05c6:'Qualcomm', 0x0e8d:'MediaTek', 0x04e8:'Samsung',
+  0x2c7c:'Quectel', 0x1199:'Sierra Wireless', 0x1e0e:'SIMCom', 0x2cb7:'Fibocom', 0x1bbb:'Alcatel / TCL',
+  0x1410:'Novatel', 0x0af0:'Option', 0x2001:'D-Link', 0x0403:'FTDI', 0x10c4:'Silicon Labs',
+  0x1a86:'WCH (CH340)', 0x067b:'Prolific', 0x2341:'Arduino', 0x18d1:'Google', 0x05ac:'Apple'
+};
+const CLASSES = {
+  0x00:'محددة لكل واجهة', 0x01:'صوت', 0x02:'اتصالات / مودم (CDC)', 0x03:'أداة إدخال (HID)', 0x06:'تصوير',
+  0x07:'طابعة', 0x08:'تخزين', 0x09:'موزع USB', 0x0a:'بيانات CDC', 0x0b:'بطاقة ذكية', 0x0e:'فيديو',
+  0xe0:'لاسلكي (قد يكون RNDIS)', 0xef:'متنوعة / مركبة', 0xff:'خاصة بالشركة'
+};
 
-        <!-- بطاقة مراقبة كيبل الشحن والـ USB التلقائية -->
-        <section class="bg-slate-900 rounded-3xl border border-slate-800 p-5 mb-5 shadow-xl">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div id="powerIconBox" class="w-12 h-12 rounded-2xl bg-slate-800 flex items-center justify-center text-2xl transition-colors">
-                        🔌
-                    </div>
-                    <div>
-                        <h2 id="powerStatus" class="text-base font-bold text-white">جاري فحص حالة الكيبل...</h2>
-                        <p id="batteryInfo" class="text-xs text-slate-400 mt-0.5">نسبة البطارية: --%</p>
-                    </div>
-                </div>
-                <span id="powerBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
-                    غير متصل
-                </span>
-            </div>
-        </section>
+const items = new Map();   // كائن الجهاز -> بياناته
+const $ = id => document.getElementById(id);
+const hex = (n, w = 4) => n == null ? 'غير متاح' : '0x' + n.toString(16).padStart(w, '0').toUpperCase();
+const now = () => new Date().toLocaleString('ar-EG');
+const cls = c => `${CLASSES[c] || 'غير معروفة'} (${hex(c, 2)})`;
 
-        <!-- بطاقة الفحص التلقائي البسيطة -->
-        <section class="bg-slate-900 rounded-3xl border border-slate-800 p-6 text-center shadow-xl mb-6">
-            <h2 class="text-xl font-bold text-white mb-2">التعرف التلقائي جاهز</h2>
-            <p class="text-xs sm:text-sm text-slate-400 mb-5 leading-relaxed">
-                اشبك الجهاز بالـ USB، وإذا كانت هذه <strong>أول مرة</strong> اضغط الزر بالأسفل واختر الجهاز لمرة واحدة فقط. وبعدها سيتعرف عليه النظام <strong>تلقائياً فوراً</strong> كل ما تشبكه.
-            </p>
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text != null) e.textContent = text;
+  return e;
+}
 
-            <button onclick="scanUsbOnce()" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-l from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-95 transition font-bold text-base sm:text-lg shadow-lg shadow-blue-900/40 flex items-center justify-center gap-3">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"></path>
-                </svg>
-                <span>تفعيل / اختيار الجهاز (مرة واحدة)</span>
-            </button>
-        </section>
+function notify(text, type = 'error') {
+  const color = type === 'error' ? 'bg-red-50 border-red-300 text-red-900'
+    : type === 'ok' ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+    : 'bg-amber-50 border-amber-300 text-amber-900';
+  const box = el('div', `border rounded-lg p-3 text-sm whitespace-pre-line cursor-pointer ${color}`, text);
+  box.title = 'اضغط للإغلاق';
+  box.onclick = () => box.remove();
+  $('alerts').prepend(box);
+  while ($('alerts').children.length > 4) $('alerts').lastChild.remove();
+}
 
-        <!-- قائمة الأجهزة المتصلة -->
-        <section>
-            <div class="flex items-center justify-between mb-3">
-                <h3 class="text-base font-bold text-white flex items-center gap-2">
-                    الأجهزة المتعرف عليها
-                    <span id="deviceCount" class="text-xs bg-slate-800 text-blue-400 px-2.5 py-0.5 rounded-full">0</span>
-                </h3>
-                <button onclick="clearDevices()" id="clearBtn" class="hidden text-xs text-red-400 hover:text-red-300 font-semibold">مسح الكل</button>
-            </div>
+function explain(err) {
+  const map = {
+    SecurityError: 'المتصفح منع الوصول: الواجهة من فئة محمية (مثل RNDIS أو التخزين)، أو الصلاحية غير ممنوحة، أو الصفحة داخل إطار يمنع USB.',
+    NetworkError: 'تعذر فتح الجهاز. غالباً هو محجوز لنظام التشغيل (مودم الإنترنت) أو لبرنامج آخر.',
+    InvalidStateError: 'الجهاز مفتوح مسبقاً أو تغيرت حالته. افصله ثم أعد توصيله.',
+    NotFoundError: 'لم يعد الجهاز موجوداً.'
+  };
+  return `${map[err.name] || 'حدث خطأ غير متوقع.'}\nالتفاصيل التقنية: ${err.name}: ${err.message}`;
+}
 
-            <div id="emptyState" class="bg-slate-900/60 border border-dashed border-slate-700 rounded-2xl p-8 text-center">
-                <p class="text-slate-300 font-semibold text-sm">في انتظار توصيل جهاز USB...</p>
-                <p class="text-slate-500 text-xs mt-1">بمجرد توصيل جهاز سبق تفعيله سيظهر هنا تلقائياً.</p>
-            </div>
+function add(device, type, how) {
+  if (items.has(device)) return items.get(device);
+  const info = type === 'usb'
+    ? { vid: device.vendorId, pid: device.productId, serial: device.serialNumber }
+    : (() => { const i = device.getInfo(); return { vid: i.usbVendorId, pid: i.usbProductId, bt: i.bluetoothServiceClassId }; })();
+  const key = `${type}:${info.vid}:${info.pid}:${info.serial || ''}`;
+  // عند إعادة التوصيل: احذف البطاقة القديمة المفصولة لنفس الجهاز
+  for (const [d, it] of items) if (!it.online && it.key === key) { items.delete(d); break; }
+  const item = { ...info, key, type, online: device.connected !== false, since: now(), how, offAt: null };
+  items.set(device, item);
+  return item;
+}
 
-            <div id="devicesGrid" class="space-y-3"></div>
-        </section>
+function card(device, it) {
+  const box = el('article', `rounded-xl bg-white p-4 border-r-4 ${it.online ? 'border-emerald-500' : 'border-slate-400 opacity-70'}`);
+  const vendor = VENDORS[it.vid];
+  const name = device.productName || (it.bt ? 'منفذ Bluetooth تسلسلي' : it.type === 'usb' ? 'جهاز USB بلا اسم' : 'منفذ تسلسلي');
+  box.append(el('h2', 'font-bold text-lg break-words', name));
+  box.append(el('p', `text-sm font-bold ${it.online ? 'text-emerald-700' : 'text-slate-600'}`,
+    it.online ? 'متصل' : `مفصول منذ ${it.offAt || 'وقت غير معروف'}`));
 
-    </main>
+  const rows = [
+    ['الواجهة', it.type === 'usb' ? 'WebUSB' : 'Web Serial'],
+    ['الشركة المصنعة', device.manufacturerName || vendor || 'غير معروفة'],
+    ['الشركة حسب VID', vendor || 'غير موجودة في القاعدة'],
+    ['VID / PID', `${hex(it.vid)} / ${hex(it.pid)}`],
+    ['الرقم التسلسلي', it.serial || (it.type === 'serial' ? 'لا توفره Web Serial' : 'غير متاح')],
+    ['فئة الجهاز', it.type === 'usb' ? cls(device.deviceClass) : 'منفذ تسلسلي'],
+    [it.how, it.since]
+  ];
+  if (it.type === 'usb') {
+    const faces = (device.configuration || device.configurations[0])?.interfaces || [];
+    rows.push(['الواجهات', faces.map(f => `${f.interfaceNumber}: ${cls(f.alternates[0].interfaceClass)}`).join('، ') || 'غير متاحة']);
+  }
+  const dl = el('dl', 'mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm');
+  rows.forEach(([k, v]) => dl.append(el('dt', 'text-slate-500', k), el('dd', 'break-words min-w-0', v)));
+  box.append(dl);
 
-    <footer class="border-t border-slate-900 py-4 text-center text-[11px] text-slate-600">
-        WebUSB Auto Detector &copy; 2026
-    </footer>
+  if (it.online) {
+    const b = el('button', 'mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold', 'اختبار الحجز');
+    b.onclick = async () => {
+      b.disabled = true;
+      await (it.type === 'usb' ? testUsb(device) : testSerial(device));
+      b.disabled = false;
+    };
+    box.append(b);
+  }
+  return box;
+}
 
-    <script>
-        const discoveredDevices = [];
+function render() {
+  const cards = [...items].map(([d, it]) => card(d, it));
+  $('list').replaceChildren(...(cards.length ? cards :
+    [el('p', 'text-center text-slate-500 py-8', 'لا توجد أجهزة مصرح بها بعد. وصّل الجهاز ثم اضغط أحد زري الفحص.')]));
+}
 
-        const knownVendors = {
-            '12D1': 'Huawei (هواوي)',
-            '19D2': 'ZTE (زد تي إي)',
-            '05C6': 'Qualcomm (كوالكوم)',
-            '0E8D': 'MediaTek (ميدياتك)',
-            '04E8': 'Samsung (سامسونج)',
-            '05AC': 'Apple (أبل)',
-            '2341': 'Arduino (أردوينو)',
-            '1A86': 'CH340 (محول تسلسلي)',
-            '10C4': 'CP210x (محول تسلسلي)',
-            '0403': 'FTDI (محول USB)'
-        };
+async function testUsb(d) {
+  if (d.opened) return notify('الجهاز مفتوح حالياً، انتظر ثم أعد المحاولة.', 'warn');
+  try {
+    await d.open();
+    if (!d.configuration) await d.selectConfiguration(d.configurations[0].configurationValue);
+    const results = [];
+    for (const f of d.configuration.interfaces) {
+      try {
+        await d.claimInterface(f.interfaceNumber);
+        await d.releaseInterface(f.interfaceNumber);
+        results.push(`الواجهة ${f.interfaceNumber}: متاحة`);
+      } catch (e) {
+        results.push(`الواجهة ${f.interfaceNumber}: محجوزة أو محمية (${e.name})`);
+      }
+    }
+    notify(results.join('\n') + '\nالواجهة المحجوزة يستخدمها عادة تعريف النظام (مودم، RNDIS، تخزين).', 'warn');
+  } catch (e) {
+    notify(explain(e));
+  } finally {
+    if (d.opened) await d.close().catch(() => {});
+  }
+}
 
-        function toHex(num) {
-            if (num === undefined || num === null) return '0000';
-            return num.toString(16).toUpperCase().padStart(4, '0');
-        }
+async function testSerial(port) {
+  try {
+    await port.open({ baudRate: 115200 });
+    await port.close();
+    notify('المنفذ متاح وغير محجوز.', 'ok');
+  } catch (e) {
+    notify(explain(e));
+  }
+}
 
-        function showMessage(title, text, type = 'info') {
-            const box = document.getElementById('messageBox');
-            document.getElementById('messageTitle').textContent = title;
-            document.getElementById('messageText').textContent = text;
+async function loadGranted() {
+  const jobs = [];
+  if (navigator.usb) jobs.push(navigator.usb.getDevices().then(a => a.forEach(d => add(d, 'usb', 'وقت الاكتشاف'))));
+  if (navigator.serial) jobs.push(navigator.serial.getPorts().then(a => a.forEach(p => add(p, 'serial', 'وقت الاكتشاف'))));
+  (await Promise.allSettled(jobs)).forEach(r => r.status === 'rejected' && notify(explain(r.reason)));
+  render();
+}
 
-            if (type === 'success') {
-                box.className = 'mb-5 p-4 rounded-2xl border flex items-start gap-3 bg-emerald-900/40 border-emerald-700 text-emerald-200';
-            } else if (type === 'error') {
-                box.className = 'mb-5 p-4 rounded-2xl border flex items-start gap-3 bg-red-900/40 border-red-700 text-red-200';
-            } else {
-                box.className = 'mb-5 p-4 rounded-2xl border flex items-start gap-3 bg-blue-900/40 border-blue-700 text-blue-200';
-            }
-        }
+async function pick(type) {
+  try {
+    const d = type === 'usb'
+      ? await navigator.usb.requestDevice({ filters: [] })
+      : await navigator.serial.requestPort();   // بلا فلاتر = كل المنافذ
+    add(d, type, 'وقت الاكتشاف');
+    render();
+  } catch (e) {
+    if (e.name === 'NotFoundError') {
+      notify('لم يتم اختيار جهاز. إن لم يظهر المودم في القائمة: جرّب كيبل بيانات ومنفذاً آخر، أو قد يكون النظام يعرضه كبطاقة شبكة أو قرص فقط.', 'warn');
+    } else notify(explain(e));
+  }
+}
 
-        function hideMessage() {
-            document.getElementById('messageBox').classList.add('hidden');
-        }
+function watch(api, type) {
+  api.addEventListener('connect', e => {
+    const d = e.device || e.target || e.port;
+    items.delete(d);
+    add(d, type, 'وقت التوصيل').online = true;
+    render();
+    notify('تم توصيل جهاز.', 'ok');
+  });
+  api.addEventListener('disconnect', e => {
+    const d = e.device || e.target || e.port;
+    const it = items.get(d);
+    if (it) { it.online = false; it.offAt = now(); }
+    render();
+    notify('تم فصل جهاز.', 'warn');
+  });
+}
 
-        function formatDevice(device) {
-            const vid = toHex(device.vendorId);
-            const pid = toHex(device.productId);
-            return {
-                id: `${vid}-${pid}-${device.serialNumber || 'no-sn'}`,
-                name: device.productName || 'جهاز USB متصل',
-                manufacturer: knownVendors[vid] || device.manufacturerName || 'غير معروف',
-                vid,
-                pid,
-                serialNumber: device.serialNumber || 'غير متوفر',
-                time: new Date().toLocaleTimeString('ar-YE')
-            };
-        }
+async function watchBattery() {
+  if (!navigator.getBattery) { $('power').textContent = 'هذا المتصفح لا يدعم Battery Status API.'; return; }
+  try {
+    const bat = await navigator.getBattery();
+    const show = () => $('power').textContent =
+      `${bat.charging ? '🔌 الشاحن موصول' : '🔋 يعمل على البطارية'}، المستوى ${Math.round(bat.level * 100)}%، آخر تحديث ${now()}`;
+    bat.addEventListener('levelchange', show);
+    bat.addEventListener('chargingchange', () => { show(); loadGranted(); });
+    show();
+  } catch (e) {
+    $('power').textContent = 'تعذر قراءة حالة البطارية: ' + e.message;
+  }
+}
 
-        function addDevice(info) {
-            const idx = discoveredDevices.findIndex(d => d.id === info.id);
-            if (idx !== -1) discoveredDevices[idx] = info;
-            else discoveredDevices.unshift(info);
-            renderDevices();
-        }
+async function diagnose() {
+  const yes = v => v ? '✅' : '❌';
+  let granted = 0;
+  try { granted = navigator.usb ? (await navigator.usb.getDevices()).length : 0; } catch {}
+  const box = el('div', 'rounded-lg bg-white border border-slate-300 p-3 text-sm whitespace-pre-line', [
+    'تشخيص الصفحة:',
+    `${yes(location.protocol === 'https:' || location.hostname === 'localhost')} العنوان: ${location.protocol}//${location.hostname}`,
+    `${yes(window.isSecureContext)} سياق آمن`,
+    `${yes(window.top === window)} مفتوحة مباشرة وليست داخل إطار`,
+    `${yes(navigator.usb)} WebUSB`,
+    `${yes(navigator.serial)} Web Serial`,
+    `أجهزة USB سبق السماح بها: ${granted}`,
+    `المتصفح: ${navigator.userAgent}`
+  ].join('\n'));
+  $('list').before(box);
+}
 
-        // التعرف التلقائي بمجرد تحميل الصفحة وعند توصيل أي جهاز
-        async function startPowerWatch() {
-            const powerStatus = document.getElementById('powerStatus');
-            const batteryInfo = document.getElementById('batteryInfo');
-            const powerBadge = document.getElementById('powerBadge');
-            const powerIconBox = document.getElementById('powerIconBox');
+// البدء
+diagnose();
+if (!window.isSecureContext) notify('الصفحة ليست في سياق آمن. افتحها عبر https:// أو http://localhost.');
+if (navigator.usb) watch(navigator.usb, 'usb');
+else { $('btnUsb').disabled = true; notify('WebUSB غير مدعومة هنا. استخدم Chrome أو Edge حديثاً (لا تعمل على iPhone أو Firefox) وعبر https://.'); }
+if (navigator.serial) watch(navigator.serial, 'serial');
+else { $('btnSerial').disabled = true; notify('Web Serial غير مدعومة في هذا المتصفح أو الجهاز. دعمها على الهواتف محدود؛ جرّب Chrome على الكمبيوتر.'); }
 
-            if (!('getBattery' in navigator)) {
-                powerStatus.textContent = 'المتصفح لا يدعم فحص الشاحن';
-                batteryInfo.textContent = 'استخدم Google Chrome على الأندرويد أو الكمبيوتر';
-                return;
-            }
-
-            try {
-                const battery = await navigator.getBattery();
-
-                const updateBatteryUI = (triggerAlert = false) => {
-                    const level = Math.round(battery.level * 100);
-                    batteryInfo.textContent = `نسبة البطارية: ${level}%`;
-
-                    if (battery.charging) {
-                        powerStatus.textContent = 'تم توصيل الكيبل (شاحن أو USB)';
-                        powerBadge.textContent = 'متصل ⚡';
-                        powerBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700';
-                        powerIconBox.className = 'w-12 h-12 rounded-2xl bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-2xl transition-colors';
-                        if (triggerAlert) {
-                            showMessage('تم التوصيل!', `تم اكتشاف توصيل شاحن أو كيبل USB فوراً (البطارية ${level}%).`, 'success');
-                        }
-                    } else {
-                        powerStatus.textContent = 'الكيبل غير متصل (يعمل على البطارية)';
-                        powerBadge.textContent = 'غير متصل';
-                        powerBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
-                        powerIconBox.className = 'w-12 h-12 rounded-2xl bg-slate-800 flex items-center justify-center text-2xl transition-colors';
-                        if (triggerAlert) {
-                            showMessage('تم الفصل', 'تم فصل الشاحن أو كيبل الـ USB.', 'info');
-                        }
-                    }
-                };
-
-                updateBatteryUI(false);
-                battery.addEventListener('chargingchange', () => updateBatteryUI(true));
-                battery.addEventListener('levelchange', () => updateBatteryUI(false));
-            } catch (err) {
-                console.warn(err);
-                powerStatus.textContent = 'تعذر قراءة حالة الشحن';
-            }
-        }
-
-        async function startAutoWatch() {
-            startPowerWatch();
-            const statusText = document.getElementById('statusText');
-            const liveDot = document.getElementById('liveDot');
-
-            if (!('usb' in navigator)) {
-                statusText.textContent = 'هذا المتصفح لا يدعم WebUSB';
-                statusText.className = 'text-xs text-red-400';
-                liveDot.className = 'w-3 h-3 rounded-full bg-red-500';
-                showMessage('غير مدعوم', 'يرجى فتح الرابط باستخدام متصفح Google Chrome.', 'error');
-                return;
-            }
-
-            try {
-                // جلب كل الأجهزة المسموح بها سابقاً فوراً
-                const existing = await navigator.usb.getDevices();
-                existing.forEach(d => addDevice(formatDevice(d)));
-            } catch (e) {
-                console.warn(e);
-            }
-
-            // استماع تلقائي للتوصيل
-            navigator.usb.addEventListener('connect', (event) => {
-                const info = formatDevice(event.device);
-                addDevice(info);
-                showMessage('تم التعرف تلقائياً!', `تم توصيل: ${info.name}`, 'success');
-            });
-
-            // استماع تلقائي للفصل
-            navigator.usb.addEventListener('disconnect', (event) => {
-                showMessage('تم فصل الجهاز', `تم فصل: ${event.device.productName || 'جهاز USB'}`, 'info');
-            });
-        }
-
-        // زر التفعيل لأول مرة فقط
-        async function scanUsbOnce() {
-            if (!('usb' in navigator)) {
-                showMessage('غير مدعوم', 'يرجى استخدام متصفح Google Chrome.', 'error');
-                return;
-            }
-            try {
-                const device = await navigator.usb.requestDevice({ filters: [] });
-                const info = formatDevice(device);
-                addDevice(info);
-                showMessage('تم التعرف على الجهاز!', `تم حفظ "${info.name}" وسيتعرف عليه النظام تلقائياً مستقبلاً.`, 'success');
-            } catch (error) {
-                if (error.name !== 'NotFoundError') {
-                    showMessage('خطأ', error.message, 'error');
-                }
-            }
-        }
-
-        function clearDevices() {
-            discoveredDevices.length = 0;
-            renderDevices();
-            hideMessage();
-        }
-
-        function renderDevices() {
-            const grid = document.getElementById('devicesGrid');
-            const emptyState = document.getElementById('emptyState');
-            const count = document.getElementById('deviceCount');
-            const clearBtn = document.getElementById('clearBtn');
-
-            count.textContent = discoveredDevices.length;
-
-            if (discoveredDevices.length === 0) {
-                grid.innerHTML = '';
-                emptyState.classList.remove('hidden');
-                clearBtn.classList.add('hidden');
-                return;
-            }
-
-            emptyState.classList.add('hidden');
-            clearBtn.classList.remove('hidden');
-
-            grid.innerHTML = discoveredDevices.map(dev => `
-                <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 shadow-md">
-                    <div class="flex items-start justify-between gap-2 mb-3">
-                        <div>
-                            <h4 class="text-base font-bold text-white">${dev.name}</h4>
-                            <p class="text-xs text-slate-400">${dev.manufacturer}</p>
-                        </div>
-                        <span class="text-[11px] bg-emerald-900/50 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-700/50">متصل ${dev.time}</span>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2 text-xs bg-slate-950/70 p-3 rounded-xl border border-slate-800">
-                        <div>
-                            <span class="text-slate-500 block">VID</span>
-                            <code class="text-emerald-400 font-bold">0x${dev.vid}</code>
-                        </div>
-                        <div>
-                            <span class="text-slate-500 block">PID</span>
-                            <code class="text-blue-400 font-bold">0x${dev.pid}</code>
-                        </div>
-                        <div class="col-span-2 pt-1 border-t border-slate-800">
-                            <span class="text-slate-500">الرقم التسلسلي: </span>
-                            <span class="text-slate-200 font-mono">${dev.serialNumber}</span>
-                        </div>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        window.addEventListener('DOMContentLoaded', startAutoWatch);
-    </script>
+$('btnUsb').onclick = () => pick('usb');
+$('btnSerial').onclick = () => pick('serial');
+$('btnRefresh').onclick = loadGranted;
+loadGranted();
+watchBattery();
+</script>
 </body>
 </html>
-```
