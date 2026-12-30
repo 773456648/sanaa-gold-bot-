@@ -43,6 +43,24 @@
             <button onclick="hideMessage()" class="text-lg leading-none opacity-60 hover:opacity-100">&times;</button>
         </div>
 
+        <!-- بطاقة مراقبة كيبل الشحن والـ USB التلقائية -->
+        <section class="bg-slate-900 rounded-3xl border border-slate-800 p-5 mb-5 shadow-xl">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div id="powerIconBox" class="w-12 h-12 rounded-2xl bg-slate-800 flex items-center justify-center text-2xl transition-colors">
+                        🔌
+                    </div>
+                    <div>
+                        <h2 id="powerStatus" class="text-base font-bold text-white">جاري فحص حالة الكيبل...</h2>
+                        <p id="batteryInfo" class="text-xs text-slate-400 mt-0.5">نسبة البطارية: --%</p>
+                    </div>
+                </div>
+                <span id="powerBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                    غير متصل
+                </span>
+            </div>
+        </section>
+
         <!-- بطاقة الفحص التلقائي البسيطة -->
         <section class="bg-slate-900 rounded-3xl border border-slate-800 p-6 text-center shadow-xl mb-6">
             <h2 class="text-xl font-bold text-white mb-2">التعرف التلقائي جاهز</h2>
@@ -143,7 +161,55 @@
         }
 
         // التعرف التلقائي بمجرد تحميل الصفحة وعند توصيل أي جهاز
+        async function startPowerWatch() {
+            const powerStatus = document.getElementById('powerStatus');
+            const batteryInfo = document.getElementById('batteryInfo');
+            const powerBadge = document.getElementById('powerBadge');
+            const powerIconBox = document.getElementById('powerIconBox');
+
+            if (!('getBattery' in navigator)) {
+                powerStatus.textContent = 'المتصفح لا يدعم فحص الشاحن';
+                batteryInfo.textContent = 'استخدم Google Chrome على الأندرويد أو الكمبيوتر';
+                return;
+            }
+
+            try {
+                const battery = await navigator.getBattery();
+
+                const updateBatteryUI = (triggerAlert = false) => {
+                    const level = Math.round(battery.level * 100);
+                    batteryInfo.textContent = `نسبة البطارية: ${level}%`;
+
+                    if (battery.charging) {
+                        powerStatus.textContent = 'تم توصيل الكيبل (شاحن أو USB)';
+                        powerBadge.textContent = 'متصل ⚡';
+                        powerBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700';
+                        powerIconBox.className = 'w-12 h-12 rounded-2xl bg-emerald-600/30 border border-emerald-500/40 flex items-center justify-center text-2xl transition-colors';
+                        if (triggerAlert) {
+                            showMessage('تم التوصيل!', `تم اكتشاف توصيل شاحن أو كيبل USB فوراً (البطارية ${level}%).`, 'success');
+                        }
+                    } else {
+                        powerStatus.textContent = 'الكيبل غير متصل (يعمل على البطارية)';
+                        powerBadge.textContent = 'غير متصل';
+                        powerBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+                        powerIconBox.className = 'w-12 h-12 rounded-2xl bg-slate-800 flex items-center justify-center text-2xl transition-colors';
+                        if (triggerAlert) {
+                            showMessage('تم الفصل', 'تم فصل الشاحن أو كيبل الـ USB.', 'info');
+                        }
+                    }
+                };
+
+                updateBatteryUI(false);
+                battery.addEventListener('chargingchange', () => updateBatteryUI(true));
+                battery.addEventListener('levelchange', () => updateBatteryUI(false));
+            } catch (err) {
+                console.warn(err);
+                powerStatus.textContent = 'تعذر قراءة حالة الشحن';
+            }
+        }
+
         async function startAutoWatch() {
+            startPowerWatch();
             const statusText = document.getElementById('statusText');
             const liveDot = document.getElementById('liveDot');
 
